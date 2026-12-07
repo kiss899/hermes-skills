@@ -1,25 +1,25 @@
 # hermes-skills
 
-Reusable skills (procedural memory) for [Hermes Agent](https://hermes-agent.nousresearch.com/) — the open-source AI agent framework by Nous Research.
+可复用技能（程序性记忆），用于 [Hermes Agent](https://hermes-agent.nousresearch.com/)——Nous Research 开源的 AI Agent 框架。
 
-## Skills
+## 技能列表
 
-| Skill | Description |
+| 技能 | 说明 |
 |---|---|
-| [windows-disk-space-audit](skills/windows-disk-space-audit/) | Audit & reclaim Windows disk space. PowerShell-based, avoids MSYS `du` hangs and GBK encoding bugs. |
+| [windows-disk-space-audit](skills/windows-disk-space-audit/) | 排查并回收 Windows 磁盘空间。基于 PowerShell，规避 MSYS `du` 卡死与 GBK 编码问题。 |
 
-## Install
+## 安装
 
 ```bash
-# Install a single skill directly
+# 直接安装单个技能
 hermes skills install kiss899/hermes-skills/windows-disk-space-audit
 
-# Or add this repo as a skill source (tap), then browse/install from it
+# 或将本仓库添加为技能源（tap），再浏览/安装
 hermes skills tap add kiss899/hermes-skills
 hermes skills browse
 ```
 
-## Structure
+## 目录结构
 
 ```
 hermes-skills/
@@ -29,6 +29,6 @@ hermes-skills/
         └── SKILL.md
 ```
 
-## License
+## 许可证
 
 MIT
