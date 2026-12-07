@@ -1,6 +1,6 @@
 ---
 name: windows-disk-space-audit
-description: "Audit & reclaim Windows disk space when C drive is full."
+description: "排查并回收 Windows 磁盘空间（C 盘满了时使用）。"
 version: 1.0.0
 author: Hermes Agent (电商宗师)
 license: MIT
@@ -10,32 +10,32 @@ metadata:
     tags: [windows, disk-space, cleanup, powershell, jianying, davinci-resolve, diagnosis]
 ---
 
-# Windows Disk Space Audit & Cleanup
+# Windows 磁盘空间排查与清理
 
-## When to Use
-- User says "C 盘满了 / 磁盘空间不足 / what's eating my disk".
-- User wants to migrate an app or data to another drive and you must first locate where space is actually used.
+## 何时使用
+- 用户说「C 盘满了 / 磁盘空间不足 / what's eating my disk」。
+- 用户想把应用或数据迁到其他盘，需要先搞清楚空间实际占用在哪里。
 
-## Hard-Won Pitfalls (read these first — they will bite you)
+## 血泪教训（先读这些——一定会踩坑）
 
-1. **MSYS `du` hangs on huge small-file trees.** `du -sh` over `C:\Users\<user>` or `AppData` stalls 10+ minutes because MSYS stats every file through the POSIX layer. **Use PowerShell instead** (native NTFS, far faster).
+1. **MSYS 的 `du` 在海量小文件目录上会卡死。** 对 `C:\Users\<user>` 或 `AppData` 跑 `du -sh` 会卡 10 分钟以上，因为 MSYS 要经 POSIX 层逐个 stat。**改用 PowerShell**（原生 NTFS，快得多）。
 
-2. **PowerShell `.ps1` files MUST be ASCII-only.** `write_file` emits UTF-8 *without* BOM, but PowerShell 5.1 reads `.ps1` as ANSI/GBK — any Chinese chars in comments/strings get mangled and cause `ParserError: MissingEndParenthesisInExpression`. **Keep every `.ps1` you write 100% English.** (Or add a UTF-8 BOM.)
+2. **PowerShell `.ps1` 文件必须是纯 ASCII。** `write_file` 写出的是无 BOM 的 UTF-8，但 PowerShell 5.1 会按 ANSI/GBK 读 `.ps1`——注释或字符串里一旦有中文就会乱码，触发 `ParserError: MissingEndParenthesisInExpression`。**你写的每个 `.ps1` 都必须 100% 英文。**（或者加 UTF-8 BOM。）
 
-3. **Bash eats `$_`, `$sum`, `$_.Name` in inline `powershell -Command "..."`.** Double-quoted `$vars` are shell-expanded before PowerShell sees them. **Always write the script to disk and run with `-File script.ps1`**, never inline `-Command` with `$_`.
+3. **Bash 会吞掉内联 `powershell -Command "..."` 里的 `$_`、`$sum`、`$_.Name`。** 双引号里的 `$vars` 会在传给 PowerShell 之前被 shell 展开。**永远先把脚本写到磁盘，再用 `-File script.ps1` 运行**，不要在带 `$_` 的情况下用内联 `-Command`。
 
-## Diagnosis Workflow
+## 诊断流程
 
-Scan these locations (ranked by offender frequency):
+优先扫描这些位置（按常见占用排序）：
 
-| Location | What it catches |
+| 位置 | 能抓到什么 |
 |---|---|
-| `C:\Users\<user>\AppData\Local` | app caches — usually the #1 killer |
-| `C:\ProgramData` | game/driver caches (NVIDIA shader, Ubisoft, etc.) |
-| `C:\Program Files` / `(x86)` | installed apps |
-| `C:\Users\<user>` top-level | user data (Videos, Downloads, etc.) |
+| `C:\Users\<user>\AppData\Local` | 应用缓存——通常是头号杀手 |
+| `C:\ProgramData` | 游戏/驱动缓存（NVIDIA shader、育碧等） |
+| `C:\Program Files` / `(x86)` | 已安装的应用 |
+| `C:\Users\<user>` 顶层 | 用户数据（视频、下载等） |
 
-ASCII-only scan script (one block per location), saved to `C:\Users\<user>\scan.ps1`:
+纯 ASCII 扫描脚本（每个位置一段），保存到 `C:\Users\<user>\scan.ps1`：
 
 ```powershell
 $ErrorActionPreference = 'SilentlyContinue'
@@ -45,29 +45,29 @@ Get-ChildItem 'C:\Users\USER\AppData\Local' -Directory -Force | ForEach-Object {
 } | Sort-Object -Descending
 ```
 
-Run it backgrounded (recursing millions of small files takes minutes):
+后台运行（递归百万级小文件要几分钟）：
 
 ```bash
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\USER\scan.ps1" 2>&1
 # always: background=true, notify_on_complete=true
 ```
 
-## Known Space Killers (Windows, CN users)
+## 已知空间杀手（Windows，国内用户常见）
 
-| Culprit | Location | Notes |
+| 元凶 | 位置 | 说明 |
 |---|---|---|
-| **剪映专业版 JianyingPro** | `AppData\Local\JianyingPro\Apps` | Auto-updater keeps EVERY old version dir (6.x→11.x), can be 100+ GB. See cleanup below. |
-| NVIDIA shader cache | `ProgramData\NVIDIA Corporation` + `...\NVIDIA` | 10–16 GB compiled-shader cache |
-| Games (Ubisoft/Steam/Epic) | `ProgramData\<publisher>` | 10s of GB |
-| Doubao / Feishu / Kingsoft | `AppData\Local\...` | ByteDance/Kingsoft caches |
+| **剪映专业版 JianyingPro** | `AppData\Local\JianyingPro\Apps` | 自动更新会保留每一个旧版本目录（6.x→11.x），动辄 100+ GB。见下方清理步骤。 |
+| NVIDIA shader 缓存 | `ProgramData\NVIDIA Corporation` + `...\NVIDIA` | 10–16 GB 编译后的 shader 缓存 |
+| 游戏（育碧/Steam/Epic） | `ProgramData\<publisher>` | 数十 GB |
+| 豆包 / 飞书 / 金山 | `AppData\Local\...` | 字节跳动/金山类缓存 |
 
-## JianyingPro Version-Dir Cleanup (the big win)
+## 剪映专业版版本目录清理（收益最大）
 
-The updater leaves a full copy of every version under `Apps\`; only the newest is used.
+更新器会在 `Apps\` 下留下每个版本的完整副本；实际只用最新版。
 
-1. **Find current version** — read `Apps\JianyingProPacket.xml`, look for `<full_appver value="X.Y.Z.NNNNN" />`.
-2. **Quit Jianying fully** — `tasklist | grep -i jianying`; kill BOTH `JianyingPro.exe` and `JianyingProTray.exe` (the tray daemon lingers after the main app). Never delete while running (10+ processes = active project → unsaved-work risk).
-3. **Delete every version dir except current** — ASCII-only script:
+1. **确认当前版本** — 读 `Apps\JianyingProPacket.xml`，找 `<full_appver value="X.Y.Z.NNNNN" />`。
+2. **彻底退出剪映** — `tasklist | grep -i jianying`；同时结束 `JianyingPro.exe` 和 `JianyingProTray.exe`（主程序退出后托盘守护进程还会留着）。运行中切勿删除（10+ 进程 = 有活动项目 → 有丢失未保存工作的风险）。
+3. **删除除当前版本外的所有版本目录** — 纯 ASCII 脚本：
 
 ```powershell
 $ErrorActionPreference = 'SilentlyContinue'
@@ -80,13 +80,13 @@ $after = (Get-PSDrive C).Free
 Write-Output ("Freed: {0:N2} GB" -f (($after-$before)/1GB))
 ```
 
-4. **Verify** — `Apps\` should hold only the kept version + launcher files (`JianyingPro.exe`, `uninst.exe`, `Configure.ini`, `*.lib`).
+4. **核对** — `Apps\` 里应只剩保留的版本 + 启动器文件（`JianyingPro.exe`、`uninst.exe`、`Configure.ini`、`*.lib`）。
 
-## Verification
-- `df -h /c /d` for before/after free space — `df` is instant (unlike `du`), safe to use.
-- Re-list the cleaned directory to confirm only the intended folder remains.
-- Clean up your own temp `.ps1` scan scripts when done.
+## 验证
+- 用 `df -h /c /d` 对比清理前后的可用空间——`df` 是瞬时的（不像 `du`），可以放心用。
+- 再列一遍已清理目录，确认只剩预期文件夹。
+- 完成后删掉自己写的临时 `.ps1` 扫描脚本。
 
-## Notes: DaVinci Resolve (common "migrate to D drive" request)
-- The app often already installs to `D:\`; C-drive leftovers are just `ProgramData\Blackmagic Design\Support` (LUT 1.3G + OFX plugins 623M — **program resources, not caches**) plus `AppData\Roaming\Blackmagic Design\DaVinci Resolve` config (~73M).
-- Actual media cache lives in `DaVinci Resolve Media\` and `CacheClip\` — check those, not the install dir. In a clean install they may be empty.
+## 备注：DaVinci Resolve（常见「迁到 D 盘」诉求）
+- 程序往往已经装在 `D:\`；C 盘残留只是 `ProgramData\Blackmagic Design\Support`（LUT 1.3G + OFX 插件 623M——**是程序资源，不是缓存**），以及 `AppData\Roaming\Blackmagic Design\DaVinci Resolve` 配置（约 73M）。
+- 真正的媒体缓存在 `DaVinci Resolve Media\` 和 `CacheClip\`——查这些，而不是安装目录。干净安装时它们可能是空的。
